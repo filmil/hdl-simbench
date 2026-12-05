@@ -58,11 +58,15 @@
 
 set -euo pipefail
 
-# bench/lib.sh: log_command, timed_step, check_elf. From the runfiles under
-# Bazel, else from the source tree next to this script.
-lib="${TEST_SRCDIR:+$TEST_SRCDIR/_main/bench/lib.sh}"
-[[ -n "$lib" && -f "$lib" ]] || lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib.sh"
-# shellcheck source=lib.sh
+# bench/lib.sh: log_command, timed_step, check_elf. Under Bazel only from
+# the runfiles, so a target without it in its data fails; else from the
+# source tree, at ../lib.sh from this script.
+if [[ -n "${TEST_SRCDIR:-}" ]]; then
+  lib="$TEST_SRCDIR/${TEST_WORKSPACE:-_main}/bench/lib.sh"
+else
+  lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib.sh"
+fi
+# shellcheck source=../lib.sh
 source "$lib"
 
 sim="" tool="" prefix="" nvclibs="" top="" timing="" commands="" readelf=""

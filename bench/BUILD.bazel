@@ -78,6 +78,8 @@ sh_test(
     srcs = ["lib_test.sh"],
     args = ["$(rootpath :lib.sh)"],
     data = [":lib.sh"],
+    # lib.sh uses GNU tools: date +%s.%N, readlink -f, sort -V.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(
