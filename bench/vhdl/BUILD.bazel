@@ -106,6 +106,7 @@ sh_test(
         "@ghdl//:ghdl_mcode",
         "@ghdl//:vhdl_libs_v08",
         "@llvm_toolchain_llvm//:bin/llvm-readelf",
+        "//bench:lib.sh",
     ] + ["//third_party/neorv32:" + f for f in NEORV32_RTL],
     target_compatible_with = [
         "@platforms//os:linux",
@@ -150,6 +151,7 @@ sh_test(
         "@nvc_linux_x86_64//:bin/nvc",
         "@nvc_linux_x86_64//:std",
         "@llvm_toolchain_llvm//:bin/llvm-readelf",
+        "//bench:lib.sh",
     ] + ["//third_party/neorv32:" + f for f in NEORV32_RTL],
     target_compatible_with = [
         "@platforms//os:linux",
@@ -164,5 +166,8 @@ sh_test(
     size = "small",
     srcs = ["vhdl_case_test.sh"],
     args = ["$(rootpath :vhdl_case.sh)"],
-    data = [":vhdl_case.sh"],
+    data = [
+        ":vhdl_case.sh",
+        "//bench:lib.sh",
+    ],
 )

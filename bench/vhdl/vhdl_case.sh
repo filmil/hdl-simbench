@@ -58,6 +58,13 @@
 
 set -euo pipefail
 
+# bench/lib.sh: log_command, timed_step, check_elf. From the runfiles under
+# Bazel, else from the source tree next to this script.
+lib="${TEST_SRCDIR:+$TEST_SRCDIR/_main/bench/lib.sh}"
+[[ -n "$lib" && -f "$lib" ]] || lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib.sh"
+# shellcheck source=lib.sh
+source "$lib"
+
 sim="" tool="" prefix="" nvclibs="" top="" timing="" commands="" readelf=""
 expects=() rejects=() allowed=()
 while [[ $# -gt 0 ]]; do
@@ -116,82 +123,10 @@ work="$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/vhdl_case.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 
-now() { date +%s.%N; }
-log_command() {
-  [[ -n "$commands" ]] || return 0
-  { printf '%s' "$1"; shift; printf ' %q' "$@"; printf '\n'; } >> "$commands"
-}
-# GNU time's -f, -a and -o; another /usr/bin/time (BusyBox) takes the
-# fallback.
-gnu_time=0
-if [[ -x /usr/bin/time ]] && /usr/bin/time -f %e -a -o /dev/null true 2> /dev/null; then gnu_time=1; fi
 # step: runs the command after the step name, records it, and appends its
-# measurement, "<step> <wall> <user> <system> <max RSS>", to steps.txt.
-# The timing file gets the sums only once the run has passed.
-step() {
-  local name="$1" st=0 t0 t1; shift
-  log_command "$name" "$@"
-  if [[ $gnu_time == 1 ]]; then
-    /usr/bin/time -f "$name %e %U %S %M" -a -o "$work/steps.txt" "$@" || st=$?
-  else
-    t0="$(now)"
-    "$@" || st=$?
-    t1="$(now)"
-    awk -v s="$name" -v a="$t0" -v b="$t1" 'BEGIN { printf "%s %.3f\n", s, b - a }' >> "$work/steps.txt"
-  fi
-  return $st
-}
-# The same rule as rtlmeter_case.sh's check_elf.
-glibc_libs=" libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libresolv.so.2 libmvec.so.1 ld-linux-x86-64.so.2 "
-check_elf() {
-  [[ -n "$readelf" ]] || return 0
-  local bin="$1" needed glibc bad="" n a path sum
-  local dyn ver odd
-  dyn="$("$readelf" -d "$bin")" || { echo "FAIL: $readelf -d $bin failed" >&2; exit 1; }
-  ver="$("$readelf" -V "$bin")" || { echo "FAIL: $readelf -V $bin failed" >&2; exit 1; }
-  needed="$(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<< "$dyn" | tr '\n' ' ')"
-  glibc="$({ grep -o 'GLIBC_[0-9][0-9.]*' <<< "$ver" || true; } | sed 's/GLIBC_//' | sort -V | tail -1)"
-  # Symbol versions that are not a release number (GLIBC_PRIVATE,
-  # GLIBC_ABI_DT_RELR from glibc 2.36) tie a binary to a newer or a
-  # particular glibc.
-  odd="$({ grep -o 'GLIBC_[A-Za-z0-9_.]*' <<< "$ver" || true; } | { grep -v '^GLIBC_[0-9][0-9.]*$' || true; } | sort -u | tr '\n' ' ')"
-  log_command elf "$bin" "NEEDED: ${needed% }" "GLIBC: ${glibc:-none}"
-  if command -v ldd > /dev/null; then
-    { ldd "$bin" 2>&1 || true; } | while IFS= read -r l; do log_command ldd "$bin" "$l"; done
-  fi
-  for n in $needed; do
-    [[ "$glibc_libs" == *" $n "* ]] && continue
-    for a in "${allowed[@]}"; do
-      if [[ "$n" == "$a" ]]; then
-        path="$({ ldd "$bin" 2>/dev/null || true; } | awk -v l="$a" '$1 == l { print $3 }')"
-        sum=""
-        [[ -f "$path" ]] && sum="$(sha256sum "$path" | cut -d' ' -f1)"
-        log_command host-lib "$bin" "$a" "${path:-?}" "sha256:${sum:-?}"
-        continue 2
-      fi
-    done
-    bad+=" $n"
-  done
-  if [[ -n "$odd" ]]; then
-    echo "FAIL: $bin needs glibc symbol versions tied to a newer or particular glibc: ${odd% }" >&2
-    exit 1
-  fi
-  if [[ -n "$bad" ]]; then
-    echo "FAIL: $bin needs libraries from the host other than glibc's:$bad" >&2
-    exit 1
-  fi
-  if [[ -n "$glibc" && "$(printf '%s\n2.31\n' "$glibc" | sort -V | tail -1)" != 2.31 ]]; then
-    echo "FAIL: $bin needs glibc $glibc, newer than the sysroot's 2.31" >&2
-    # Which symbols: those bound to a version newer than 2.31.
-    "$readelf" --dyn-syms --wide "$bin" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /@GLIBC_[0-9]/) print $i }' |
-      sed -n 's/.*@\(GLIBC_[0-9.]*\).*/&/p' | sort -u |
-      while IFS= read -r sym; do
-        v="${sym##*@GLIBC_}"
-        if [[ "$(printf '%s\n2.31\n' "$v" | sort -V | tail -1)" != 2.31 ]]; then echo "  $sym" >&2; fi
-      done || true
-    exit 1
-  fi
-}
+# measurement to steps.txt. The timing file gets the sums only once the
+# run has passed.
+step() { timed_step "$work/steps.txt" "$@"; }
 check_elf "$tool"
 # groups: one "<library>\t<file> <file>..." entry per run of consecutive
 # files in the same library, in analysis order.
