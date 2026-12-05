@@ -8,6 +8,9 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 exports_files([
     "expect_unsupported.sh",
+    # Helpers that rtlmeter_case.sh and vhdl/vhdl_case.sh source: every
+    # target that runs one of them needs it in its data.
+    "lib.sh",
     "rtlmeter_case.sh",
 ])
 
@@ -52,6 +55,7 @@ sh_test(
     ],
     data = [
         ":harness_noroot",
+        ":lib.sh",
         ":rtlmeter_case.sh",
         "//third_party/rtlmeter:harness_include",
         "//third_party/rtlmeter/designs/Example:src/top.v",
@@ -66,6 +70,16 @@ sh_test(
 sh_binary(
     name = "timed_runs",
     srcs = ["timed_runs.sh"],
+)
+
+sh_test(
+    name = "lib_test",
+    size = "small",
+    srcs = ["lib_test.sh"],
+    args = ["$(rootpath :lib.sh)"],
+    data = [":lib.sh"],
+    # lib.sh uses GNU tools: date +%s.%N, readlink -f, sort -V.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(

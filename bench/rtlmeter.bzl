@@ -166,7 +166,7 @@ def rtlmeter_design(name, cases, simulators = None, ci_max_cycles = CI_MAX_CYCLE
                     args += ["--cpp-src", "$(rootpath %s)" % f]
                 data = (
                     s.data +
-                    [s.harness, "//third_party/rtlmeter:harness_include"] +
+                    [s.harness, "//third_party/rtlmeter:harness_include", "//bench:lib.sh"] +
                     c["srcs"] + c["includes"] + t["files"] + c["cpp_srcs"]
                 )
                 if t["post_hook"]:
